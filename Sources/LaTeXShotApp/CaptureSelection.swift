@@ -7,6 +7,22 @@ struct CaptureSelection {
     let rect: CGRect
     let screenFrame: CGRect
 
+    static func captureDisplayID(
+        for displayID: CGDirectDisplayID,
+        in availableIDs: [CGDirectDisplayID],
+        mirrorSourceForDisplay: (CGDirectDisplayID) -> CGDirectDisplayID = CGDisplayMirrorsDisplay
+    ) -> CGDirectDisplayID? {
+        if availableIDs.contains(displayID) { return displayID }
+
+        // AppKit and ScreenCaptureKit can expose different members of a mirror set.
+        let mirrorSource = mirrorSourceForDisplay(displayID)
+        if mirrorSource != kCGNullDirectDisplay && availableIDs.contains(mirrorSource) {
+            return mirrorSource
+        }
+        let primaryID = mirrorSource == kCGNullDirectDisplay ? displayID : mirrorSource
+        return availableIDs.first { mirrorSourceForDisplay($0) == primaryID }
+    }
+
     /// AppKit selection points are local to the display and increase upward.
     func pixelRect(scale: CGFloat, imageSize: CGSize) -> CGRect {
         CGRect(
@@ -20,7 +36,9 @@ struct CaptureSelection {
     @MainActor
     func screenshot() async throws -> CGImage {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+        let displays = content.displays
+        guard let captureID = Self.captureDisplayID(for: displayID, in: displays.map(\.displayID)),
+              let display = displays.first(where: { $0.displayID == captureID }) else {
             throw CaptureError.displayUnavailable
         }
         let ownPID = ProcessInfo.processInfo.processIdentifier
@@ -69,30 +87,31 @@ final class CaptureOverlay {
             self.continuation = continuation
             previousApp = NSWorkspace.shared.frontmostApplication
             previousKeyWindow = NSApp.keyWindow
+            var representedDisplays: Set<CGDirectDisplayID> = []
             for screen in NSScreen.screens {
                 guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else {
                     continue
                 }
+                let displayID = number.uint32Value
+                // Mirrored outputs share one desktop and one selection overlay.
+                let mirrorSource = CGDisplayMirrorsDisplay(displayID)
+                let primaryID = mirrorSource == kCGNullDirectDisplay ? displayID : mirrorSource
+                guard representedDisplays.insert(primaryID).inserted else { continue }
+
                 let screenFrame = screen.frame
                 let displayBounds = CGRect(origin: .zero, size: screenFrame.size)
                 let view = SelectionView(frame: displayBounds, dimmingOpacity: dimmingOpacity)
                 view.onComplete = { [weak self] rect in
                     self?.complete(rect.map {
                         CaptureSelection(
-                            displayID: number.uint32Value,
+                            displayID: displayID,
                             displayBounds: displayBounds,
                             rect: $0,
                             screenFrame: screenFrame
                         )
                     })
                 }
-                let panel = CapturePanel(
-                    contentRect: screenFrame,
-                    styleMask: [.borderless, .nonactivatingPanel],
-                    backing: .buffered,
-                    defer: false,
-                    screen: screen
-                )
+                let panel = CapturePanel(screen: screen)
                 panel.contentView = view
                 panel.isOpaque = false
                 panel.hasShadow = false
@@ -131,6 +150,17 @@ final class CaptureOverlay {
 
 
 final class CapturePanel: NSPanel {
+    convenience init(screen: NSScreen) {
+        self.init(
+            // AppKit adds the supplied screen's origin to this rectangle.
+            contentRect: CGRect(origin: .zero, size: screen.frame.size),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false,
+            screen: screen
+        )
+    }
+
     override var canBecomeKey: Bool { true }
 }
 
