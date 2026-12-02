@@ -4,12 +4,12 @@
 <h1 align="center">LaTeXShot</h1>
 <p align="center">Screenshot an equation and copy it as LaTeX, offline.</p>
 <p align="center">
-  <a href="https://github.com/exploringtruth/latexshot/releases/latest"><img src="docs/badges/release-latexshot-v1.0.0.png" height="20" alt="Release v1.0.0"></a>
+  <a href="https://github.com/exploringtruth/latexshot/releases/latest">Release v1.0.1</a>
   <a href="LICENSE"><img src="docs/badges/license-gpl-v3-only.png" height="20" alt="License: GPL-3.0-only"></a>
   <a href="#install"><img src="docs/badges/compatibility-macos-14.png" height="20" alt="Requires macOS 14 or later on Apple silicon"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/exploringtruth/latexshot/releases/download/v1.0.0/LaTeXShot-1.0.0-Installer.dmg"><strong>Download the DMG</strong></a>
+  <a href="https://github.com/exploringtruth/latexshot/releases/latest/download/LaTeXShot.dmg"><strong>Download the DMG</strong></a>
   &nbsp;·&nbsp;
   <a href="https://exploringtruth.github.io/latexshot/"><strong>Official website</strong></a>
 </p>
@@ -29,7 +29,7 @@ brew install --cask exploringtruth/tap/latexshot
 
 Requires an **Apple silicon Mac (M1 or later) running macOS 14 or later**.
 
-For a manual install, open the [DMG](https://github.com/exploringtruth/latexshot/releases/download/v1.0.0/LaTeXShot-1.0.0-Installer.dmg), drag **LaTeXShot** to **Applications**, and eject the disk image. [DMG checksum](https://github.com/exploringtruth/latexshot/releases/download/v1.0.0/LaTeXShot-1.0.0-Installer.dmg.sha256) · [ZIP](https://github.com/exploringtruth/latexshot/releases/download/v1.0.0/LaTeXShot-1.0.0.zip) · [ZIP checksum](https://github.com/exploringtruth/latexshot/releases/download/v1.0.0/SHA256SUMS)
+For a manual install, open the [DMG](https://github.com/exploringtruth/latexshot/releases/latest/download/LaTeXShot.dmg), drag **LaTeXShot** to **Applications**, and eject the disk image. [DMG checksum](https://github.com/exploringtruth/latexshot/releases/latest/download/SHA256SUMS) · [ZIP](https://github.com/exploringtruth/latexshot/releases/download/v1.0.1/LaTeXShot-1.0.1.zip) · [ZIP checksum](https://github.com/exploringtruth/latexshot/releases/latest/download/SHA256SUMS)
 
 Open LaTeXShot from Applications and grant Screen Recording access when prompted.
 
@@ -88,11 +88,11 @@ The installed app recognizes equations offline with the bundled model and runtim
 
 ### What kinds of equations can I capture?
 
-v1.0.0 supports printed equations in PDFs and websites. Handwriting support is planned. The frozen printed-equation benchmark accepted **60 of 66 results (90.9%)** against a 95% target. Review the copied LaTeX before using it. [Benchmark results](benchmarks/pix2text-v1/README.md)
+v1.0.1 supports printed equations in PDFs and websites. Handwriting support is planned. The frozen printed-equation benchmark accepted **60 of 66 results (90.9%)** against a 95% target. Review the copied LaTeX before using it. [Benchmark results](benchmarks/pix2text-v1/README.md)
 
-### How do I update v1.0.0?
+### How do I update LaTeXShot?
 
-Quit LaTeXShot before updating. If you installed with Homebrew, run `brew upgrade --cask exploringtruth/tap/latexshot` once the cask lists the new version. For a direct install, download the new version from [GitHub Releases](https://github.com/exploringtruth/latexshot/releases) and replace the app in Applications. In-app update checks and automatic updates are disabled in v1.0.0.
+Quit LaTeXShot before updating. If you installed with Homebrew, run `brew upgrade --cask exploringtruth/tap/latexshot` once the cask lists the new version. For a direct install, download the new version from [GitHub Releases](https://github.com/exploringtruth/latexshot/releases) and replace the app in Applications. In-app update checks and automatic updates are disabled in v1.0.1.
 
 ## Build from source
 

@@ -1,8 +1,8 @@
 cask "latexshot" do
-  version "1.0.0"
-  sha256 "53dd232a32bc03329074526e198aee063dd77b3c58ed3ba8dceaec43c735f441"
+  version "1.0.1"
+  sha256 "aecd74dce254d15472a63aedd047d02b62c65c5229b9f024424e10de22fa3278"
 
-  url "https://github.com/exploringtruth/latexshot/releases/download/v#{version}/LaTeXShot-#{version}-Installer.dmg"
+  url "https://github.com/exploringtruth/latexshot/releases/download/v#{version}/LaTeXShot.dmg"
   name "LaTeXShot"
   desc "Capture printed equations and copy them as LaTeX"
   homepage "https://exploringtruth.github.io/latexshot/"
