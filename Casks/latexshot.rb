@@ -1,6 +1,6 @@
 cask "latexshot" do
-  version "1.0.1"
-  sha256 "aecd74dce254d15472a63aedd047d02b62c65c5229b9f024424e10de22fa3278"
+  version "1.0.2"
+  sha256 "eadebbe219d855e91556c62d2f253c882a7245a3dce3b9b017ddb6461a494f9f"
 
   url "https://github.com/exploringtruth/latexshot/releases/download/v#{version}/LaTeXShot.dmg"
   name "LaTeXShot"
