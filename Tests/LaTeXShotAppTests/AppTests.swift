@@ -486,6 +486,52 @@ struct EquationHistoryTests {
 }
 
 struct CaptureGeometryTests {
+    @Test @MainActor func placesPanelsOnTheirDisplaysAndClipsTheDragToItsStartingDisplay() throws {
+        _ = NSApplication.shared
+        let screens = NSScreen.screens
+        try #require(!screens.isEmpty)
+        for screen in screens {
+            let panel = CapturePanel(screen: screen)
+            let frame = screen.frame
+            #expect(panel.frame == frame)
+
+            let bounds = CGRect(origin: .zero, size: frame.size)
+            let view = SelectionView(frame: bounds, dimmingOpacity: 0)
+            panel.contentView = view
+            var selection: CGRect?
+            view.onComplete = { selection = $0 }
+
+            let start = CGPoint(x: frame.maxX - 30, y: frame.minY + 10)
+            let end = CGPoint(x: frame.maxX + 40, y: frame.minY + 60)
+            func event(_ type: NSEvent.EventType, at point: CGPoint) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(
+                    with: type, location: panel.convertPoint(fromScreen: point),
+                    modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 0
+                ))
+            }
+            view.mouseDown(with: try event(.leftMouseDown, at: start))
+            view.mouseUp(with: try event(.leftMouseUp, at: end))
+            #expect(selection == CGRect(x: bounds.maxX - 30, y: 10, width: 30, height: 50))
+        }
+    }
+
+    @Test func usesTheSelectedDisplayOrAnAvailableMemberOfItsMirrorSet() {
+        let mirrorSources: [CGDirectDisplayID: CGDirectDisplayID] = [3: 2, 4: 2, 6: 5]
+        func match(_ selected: CGDirectDisplayID, in available: [CGDirectDisplayID]) -> CGDirectDisplayID? {
+            CaptureSelection.captureDisplayID(for: selected, in: available) {
+                mirrorSources[$0] ?? kCGNullDirectDisplay
+            }
+        }
+        #expect(match(2, in: [1, 2]) == 2)
+        #expect(match(3, in: [1, 2, 3]) == 3)
+        #expect(match(3, in: [1, 4, 2]) == 2)
+        #expect(match(2, in: [1, 6, 3]) == 3)
+        #expect(match(3, in: [1, 6, 4]) == 4)
+        #expect(match(3, in: [1, 6]) == nil)
+        #expect(match(7, in: [1, 2, 3]) == nil)
+    }
+
     @Test func flipsLocalCoordinatesAndScalesToDisplayPixels() {
         let pick = CaptureSelection(
             displayID: 2, displayBounds: CGRect(x: 0, y: 0, width: 300, height: 200),
