@@ -1,0 +1,10 @@
+decoder inputs: ['input_ids', 'encoder_hidden_states']
+decoder outputs: ['logits']
+cache: False cap: 1024
+fractions-01 steps=258 max_prefix=258 eos=True decoder=6.208s total=6.462s
+fractions-08 steps=130 max_prefix=130 eos=True decoder=3.100s total=3.313s
+roots-10 steps=143 max_prefix=143 eos=True decoder=1.752s total=2.061s
+aligned-08 steps=233 max_prefix=233 eos=True decoder=4.134s total=4.344s
+aligned-10 steps=220 max_prefix=220 eos=True decoder=3.832s total=4.430s
+small-type-02 steps=31 max_prefix=31 eos=True decoder=0.282s total=0.449s
+hefferon-04 steps=68 max_prefix=68 eos=True decoder=0.682s total=0.869s
