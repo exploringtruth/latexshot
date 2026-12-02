@@ -4,6 +4,8 @@ on:
     tags:
       - 'v*'
       - '!v1.0.0' # This version is published manually.
+      - '!v1.0.1' # Display-capture patch published manually.
+      - '!v1.0.2' # First Sparkle-enabled package published manually.
 permissions:
   contents: write
 concurrency:

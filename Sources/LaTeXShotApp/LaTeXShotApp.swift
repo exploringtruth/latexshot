@@ -30,9 +30,7 @@ struct LaTeXShotApp: App {
                 preferences: delegate.runtime.preferences, shortcuts: delegate.runtime.shortcuts,
                 select: delegate.runtime.selectClipboardFormat
             )
-            Button("Check for Updates…") {
-                delegate.runtime.updates.check()
-            }
+            UpdateMenuItem(updates: delegate.runtime.updates)
             Button("Send Feedback…") {
                 NSWorkspace.shared.open(URL(string: "https://github.com/exploringtruth/latexshot/issues")!)
             }
@@ -50,6 +48,15 @@ struct LaTeXShotApp: App {
             .accessibilityLabel("LaTeXShot")
         }
         .menuBarExtraStyle(.menu)
+    }
+}
+
+private struct UpdateMenuItem: View {
+    @ObservedObject var updates: UpdateController
+
+    var body: some View {
+        Button("Check for Updates…", action: updates.check)
+            .disabled(!updates.canCheckForUpdates)
     }
 }
 
@@ -367,7 +374,11 @@ private func prepareRecognizedFormula(_ prediction: String) throws -> String {
 }
 
 @MainActor
-final class UpdateController: NSObject, @preconcurrency SPUStandardUserDriverDelegate {
+final class UpdateController: NSObject, ObservableObject, @preconcurrency SPUStandardUserDriverDelegate {
+    private static let releasesURL = URL(string: "https://github.com/exploringtruth/latexshot/releases/latest")!
+    @Published private(set) var canCheckForUpdates = true
+    private var updateCheckObservation: NSKeyValueObservation?
+
     private lazy var controller: SPUStandardUpdaterController? = {
         guard let feed = Bundle.main.object(forInfoDictionaryKey: "SUFeedURL") as? String,
               URL(string: feed)?.scheme == "https",
@@ -376,20 +387,24 @@ final class UpdateController: NSObject, @preconcurrency SPUStandardUserDriverDel
         return SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: self)
     }()
 
-    func start() { _ = controller }
+    func start() {
+        guard updateCheckObservation == nil, let controller else { return }
+        canCheckForUpdates = controller.updater.canCheckForUpdates
+        updateCheckObservation = controller.updater.observe(\.canCheckForUpdates, options: [.new]) { [weak self] updater, _ in
+            Task { @MainActor in
+                self?.canCheckForUpdates = updater.canCheckForUpdates
+            }
+        }
+    }
 
     func check() {
         guard let controller else {
-            Task { @MainActor in
-                let alert = NSAlert()
-                alert.messageText = "In-app updates are unavailable in this build"
-                alert.addButton(withTitle: "OK")
-                NSApp.activate()
-                alert.runModal()
-            }
+            NSWorkspace.shared.open(Self.releasesURL)
             return
         }
-        controller.checkForUpdates(nil)
+        if controller.updater.canCheckForUpdates {
+            controller.checkForUpdates(nil)
+        }
     }
 
     var supportsGentleScheduledUpdateReminders: Bool { true }
@@ -397,15 +412,27 @@ final class UpdateController: NSObject, @preconcurrency SPUStandardUserDriverDel
     func standardUserDriverShouldHandleShowingScheduledUpdate(
         _ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool
     ) -> Bool {
-        immediateFocus
+        false
     }
 
     func standardUserDriverWillHandleShowingUpdate(
         _ handleShowingUpdate: Bool, forUpdate update: SUAppcastItem, state: SPUUserUpdateState
     ) {
-        guard !handleShowingUpdate, let controller else { return }
         let visibleWindows = Set(NSApp.windows.filter(\.isVisible))
-        controller.userDriver.showUpdateInFocus()
-        NSApp.windows.first { $0.isVisible && !visibleWindows.contains($0) }?.orderFrontRegardless()
+        if !handleShowingUpdate {
+            controller?.userDriver.showUpdateInFocus()
+        }
+        // For a manual check, Sparkle shows the window just after this callback returns.
+        DispatchQueue.main.async {
+            guard let alert = NSApp.windows.first(where: { window in
+                guard window.isVisible, !visibleWindows.contains(window),
+                      let windowController = window.windowController else { return false }
+                return Bundle(for: type(of: windowController)) == Bundle(for: SPUStandardUpdaterController.self)
+            }) else { return }
+            alert.collectionBehavior.formUnion([.moveToActiveSpace, .fullScreenAuxiliary, .canJoinAllApplications])
+            alert.level = .floating
+            alert.makeKeyAndOrderFront(nil)
+            alert.orderFrontRegardless()
+        }
     }
 }

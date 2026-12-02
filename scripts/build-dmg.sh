@@ -3,21 +3,26 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 MODE="${1:---local}"
-[[ "$#" -le 1 && ( "$MODE" == --local || "$MODE" == --release ) ]] || { echo 'Usage: scripts/build-dmg.sh [--local|--release]' >&2; exit 1; }
+[[ "$#" -le 1 && ( "$MODE" == --local || "$MODE" == --release || "$MODE" == --manual-update ) ]] || {
+  echo 'Usage: scripts/build-dmg.sh [--local|--release|--manual-update]' >&2
+  exit 1
+}
 VERSION="${VERSION:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)}"
 [[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || { echo 'Invalid version' >&2; exit 1; }
 if [[ "$MODE" == --release ]]; then
   python3 scripts/release-readiness.py "$VERSION"
+fi
+if [[ "$MODE" != --local ]]; then
   python3 - <<'PY'
 import os, sys
 sys.path.insert(0, 'scripts')
 import runpy
 runpy.run_path('scripts/release-readiness.py')['public_key'](os.environ.get('SPARKLE_PUBLIC_ED_KEY', ''))
 PY
-  if [[ "$VERSION" == 1.0.0 ]]; then
+  if [[ "$MODE" == --release && "$VERSION" == 1.0.0 ]]; then
     : "${RECOGNITION_ASSET_DIR:?Set the directory containing the pinned runtime.tar.gz and model.tar.gz archives}"
   else
-    [[ -n "${RECOGNITION_RUNTIME_DIR:-}" && -n "${RECOGNITION_MODEL_DIR:-}" ]] || { echo 'Release requires pinned RECOGNITION_RUNTIME_DIR and RECOGNITION_MODEL_DIR' >&2; exit 1; }
+    [[ -n "${RECOGNITION_RUNTIME_DIR:-}" && -n "${RECOGNITION_MODEL_DIR:-}" ]] || { echo 'Updater packages require pinned RECOGNITION_RUNTIME_DIR and RECOGNITION_MODEL_DIR' >&2; exit 1; }
   fi
   for field in CFBundleShortVersionString CFBundleVersion; do
     [[ "$(/usr/libexec/PlistBuddy -c "Print :$field" Info.plist)" == "$VERSION" ]] || { echo "Release version must match Info.plist $field" >&2; exit 1; }
@@ -65,22 +70,6 @@ ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 if ! otool -l "$APP/Contents/MacOS/LaTeXShot" | grep -F '@executable_path/../Frameworks' >/dev/null; then
   install_name_tool -add_rpath '@executable_path/../Frameworks' "$APP/Contents/MacOS/LaTeXShot"
 fi
-APP_PATH="$APP" BUILD_VERSION="$VERSION" BUILD_MODE="$MODE" python3 - <<'PY'
-import os, plistlib
-from pathlib import Path
-path = Path(os.environ['APP_PATH']) / 'Contents/Info.plist'
-with path.open('rb') as stream: data = plistlib.load(stream)
-data['CFBundleVersion'] = data['CFBundleShortVersionString'] = os.environ['BUILD_VERSION']
-if os.environ['BUILD_VERSION'] == '1.0.0':
-    data['LaTeXShotRecognitionBackend'] = 'pix2text'
-if os.environ['BUILD_MODE'] == '--release':
-    data['SUPublicEDKey'] = os.environ['SPARKLE_PUBLIC_ED_KEY']
-else:
-    data['SUEnableAutomaticChecks'] = False
-    data.pop('SUFeedURL', None)
-    data.pop('SUPublicEDKey', None)
-with path.open('wb') as stream: plistlib.dump(data, stream)
-PY
 if [[ -f Assets/Icon/LaTeXShot.icns ]]; then
   cp Assets/Icon/LaTeXShot.icns "$APP/Contents/Resources/LaTeXShot.icns"
 else
@@ -97,32 +86,66 @@ for kind in RUNTIME MODEL; do
     ditto "$source" "$APP/Contents/Resources/$destination"
   fi
 done
-if [[ "$MODE" == --release ]]; then
+if [[ "$MODE" != --local ]]; then
   [[ -x "$APP/Contents/Resources/RecognitionRuntime/bin/python3" ]] || { echo 'Missing bundled executable Python runtime' >&2; exit 1; }
-  if [[ "$VERSION" == 0.1.0 ]]; then
-    python3 - "$APP/Contents/Resources/RecognitionModel" <<'PY'
+fi
+APP_PATH="$APP" BUILD_VERSION="$VERSION" BUILD_MODE="$MODE" python3 - <<'PY'
+import json
+import os
 from pathlib import Path
+import plistlib
 import runpy
 import sys
 
+version = os.environ['BUILD_VERSION']
+mode = os.environ['BUILD_MODE']
+release = mode == '--release'
+contents = Path(os.environ['APP_PATH']) / 'Contents'
+resources = contents / 'Resources'
+model = resources / 'RecognitionModel'
+pix2text_files = ('encoder_model.onnx', 'decoder_model.onnx')
+staged_pix2text = any((model / name).exists() for name in pix2text_files)
+pix2text = version == '1.0.0' or staged_pix2text
 try:
-    runpy.run_path('scripts/release-readiness.py')['validate_staged_plus_s'](Path.cwd(), Path(sys.argv[1]))
-except (OSError, ValueError) as exc:
-    sys.exit(str(exc))
-PY
-  elif [[ "$VERSION" == 1.0.0 ]]; then
-    python3 - "$APP/Contents/Resources" <<'PY'
-from pathlib import Path
-import runpy
-import sys
-
-try:
-    runpy.run_path('scripts/release-readiness.py')['validate_staged_pix2text'](Path.cwd(), Path(sys.argv[1]))
+    if release:
+        root = Path.cwd()
+        readiness = runpy.run_path('scripts/release-readiness.py')
+        record = json.loads((root / 'docs/releases' / f'v{version}.json').read_text())
+        expects_pix2text = record['benchmark']['model'] == readiness['PIX2TEXT']
+        if pix2text and not expects_pix2text:
+            raise ValueError('Staged Pix2Text does not match the release benchmark model')
+        if expects_pix2text:
+            if record['benchmark'].get('model_revision') != readiness['PIX2TEXT_REVISION']:
+                raise ValueError('Release benchmark revision does not match the packaged Pix2Text model lock')
+            readiness['validate_staged_pix2text'](root, resources)
+            pix2text = True
+        if version == '0.1.0':
+            readiness['validate_staged_plus_s'](root, model)
+    elif mode == '--manual-update':
+        runpy.run_path('scripts/release-readiness.py')['validate_staged_pix2text'](Path.cwd(), resources)
+        pix2text = True
+    elif staged_pix2text and not all((model / name).is_file() for name in pix2text_files):
+        raise ValueError('Staged Pix2Text requires both encoder and decoder models')
 except (OSError, ValueError, TypeError) as exc:
     sys.exit(str(exc))
+
+path = contents / 'Info.plist'
+with path.open('rb') as stream:
+    data = plistlib.load(stream)
+data['CFBundleVersion'] = data['CFBundleShortVersionString'] = version
+if pix2text:
+    data['LaTeXShotRecognitionBackend'] = 'pix2text'
+else:
+    data.pop('LaTeXShotRecognitionBackend', None)
+if mode != '--local':
+    data['SUPublicEDKey'] = os.environ['SPARKLE_PUBLIC_ED_KEY']
+else:
+    data['SUEnableAutomaticChecks'] = False
+    data.pop('SUFeedURL', None)
+    data.pop('SUPublicEDKey', None)
+with path.open('wb') as stream:
+    plistlib.dump(data, stream)
 PY
-  fi
-fi
 # Sparkle's signed nested helpers remain intact; sign the outer app ad hoc.
 codesign --force --sign - "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"

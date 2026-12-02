@@ -12,6 +12,21 @@ The operational boundary is the Apple silicon SwiftPM executable → `.app` reso
 - The v1.0.0 packager sets `LaTeXShotRecognitionBackend=pix2text` in the packaged application plist.
 - A local package removes the feed and key and disables automatic checks. It is for local testing and cannot act as the earlier updater test build without a separate test feed/key configuration.
 
+## v1.0.2 manual transition
+
+v1.0.2 is the first updater-enabled LaTeXShot release. Install it once from the DMG to establish trust in LaTeXShot’s Sparkle signing key. Earlier installs require a manual replacement. The automated workflow retains its release gates.
+
+The manual package mode embeds the production feed and public key and verifies the staged Pix2Text files against the pinned model lock. Use the runtime and model from the verified prior release and a fresh output directory.
+
+```sh
+SPARKLE_PUBLIC_ED_KEY="$(.build/artifacts/sparkle/Sparkle/bin/generate_keys --account latexshot -p)" \
+RECOGNITION_RUNTIME_DIR=/absolute/path/to/RecognitionRuntime \
+RECOGNITION_MODEL_DIR=/absolute/path/to/RecognitionModel \
+bash scripts/build-dmg.sh --manual-update
+```
+
+Stage the ZIP and corresponding Markdown release notes in a separate directory. Run Sparkle’s `generate_appcast --account latexshot --maximum-deltas 0 --embed-release-notes` with the version-specific GitHub download URL prefix. Verify the generated feed with `scripts/verify-appcast.py` against the ZIP and packaged app before publishing the feed, archives, and checksums together.
+
 Implementation follows [Sparkle's framework embedding and signing documentation](https://sparkle-project.org/documentation/) and [publishing documentation](https://sparkle-project.org/documentation/publishing/). The workflow uses the [standard arm64 macOS runner label](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and verifies the runner architecture before building. It selects Xcode 26.3 explicitly for Swift tools 6.2; verify that pinned Xcode remains installed on the runner image before a future release.
 
 ## Signing configuration
