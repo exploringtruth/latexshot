@@ -244,7 +244,20 @@ final class AppRuntime {
         // The menu must finish tracking before the overlay can receive mouse and key events.
         captureTask = Task { @MainActor in
             defer { captureTask = nil }
-            guard requestScreenAccess() else { return }
+            switch ScreenCaptureAccess.check(preferences: preferences) {
+            case .allowed:
+                break
+            case .requested:
+                // macOS may be presenting its permission prompt.
+                if let screen = NSScreen.main {
+                    feedback.showFailure("Screen access unavailable. Try again for help.", on: screen.frame)
+                }
+                return
+            case .unavailable:
+                feedback.dismiss()
+                showScreenAccessHelp()
+                return
+            }
             feedback.dismiss()
             history.dismiss()
 
@@ -277,16 +290,16 @@ final class AppRuntime {
         }
     }
 
-    private func requestScreenAccess() -> Bool {
-        if CGPreflightScreenCaptureAccess() { return true }
-        if !preferences.attemptedScreenAccess {
-            preferences.attemptedScreenAccess = true
-            return CGRequestScreenCaptureAccess()
-        }
-
+    private func showScreenAccessHelp() {
         let alert = NSAlert()
-        alert.messageText = "Allow screen recording to capture equations"
-        alert.informativeText = "Enable LaTeXShot in Privacy & Security, then try again. macOS may ask you to relaunch LaTeXShot."
+        alert.messageText = "LaTeXShot can’t access the screen"
+        alert.informativeText = """
+            In System Settings → Privacy & Security → Screen & System Audio Recording (or Screen Recording), \
+            allow LaTeXShot. Quit and reopen LaTeXShot, then try capturing again.
+
+            If access is already on and restarting doesn’t help, select the LaTeXShot entry and click −. \
+            Click +, select the LaTeXShot app you use, and turn access on. Then quit and reopen LaTeXShot.
+            """
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Cancel")
         NSApp.activate()
@@ -294,7 +307,6 @@ final class AppRuntime {
            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
         }
-        return false
     }
 
     private func showFirstRunHint() {

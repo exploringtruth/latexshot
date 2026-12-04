@@ -72,9 +72,9 @@ final class Preferences: ObservableObject {
         didSet { defaults.set(section.rawValue, forKey: "settingsSection") }
     }
 
-    var attemptedScreenAccess: Bool {
-        get { defaults.bool(forKey: "attemptedScreenAccess") }
-        set { defaults.set(newValue, forKey: "attemptedScreenAccess") }
+    var lastScreenAccessRequestBuild: String? {
+        get { defaults.string(forKey: "lastScreenAccessRequestBuild") }
+        set { defaults.set(newValue, forKey: "lastScreenAccessRequestBuild") }
     }
     var dismissedFirstRunHint: Bool {
         get { defaults.bool(forKey: "dismissedFirstRunHint") }
